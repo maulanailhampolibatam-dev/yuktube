@@ -51,6 +51,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Prepare debug keystore
         run: |
@@ -76,11 +78,16 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          else
+            echo "gradlew not found in repository; using Gradle installed by setup-gradle."
+            gradle :app:assembleDebug --no-daemon --stacktrace
+          fi
 
       - name: Rename APK artifact
         run: |
