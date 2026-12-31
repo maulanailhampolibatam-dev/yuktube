@@ -451,25 +451,6 @@ fun SettingsScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = onLoadExamples,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Muat Contoh", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onDeleteExamples,
-                            enabled = state.exampleCount > 0,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Hapus Contoh", maxLines = 1)
-                        }
-                    }
-
                     OutlinedButton(
                         onClick = { showResetConfirm = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

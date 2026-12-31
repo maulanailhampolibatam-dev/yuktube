@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 
 enum class EssentialShortcut {
     PHONE,
+    MESSAGES,
     CAMERA,
     BROWSER,
 }
@@ -79,9 +80,34 @@ class AppRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun openAppInfo(packageName: String): Boolean {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun uninstallApp(packageName: String): Boolean {
+        val intent = Intent(Intent.ACTION_DELETE).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun launchEssentialShortcut(shortcut: EssentialShortcut): Boolean {
         val intent = when (shortcut) {
             EssentialShortcut.PHONE -> Intent(Intent.ACTION_DIAL)
+            EssentialShortcut.MESSAGES -> Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_MESSAGING)
+            }
             EssentialShortcut.CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             EssentialShortcut.BROWSER -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
         }.apply {
@@ -90,7 +116,20 @@ class AppRepository(private val context: Context) {
         return runCatching {
             context.startActivity(intent)
             true
-        }.getOrDefault(false)
+        }.getOrElse {
+            if (shortcut == EssentialShortcut.MESSAGES) {
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("sms:")).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+        }
     }
 
     fun isDefaultLauncher(): Boolean {

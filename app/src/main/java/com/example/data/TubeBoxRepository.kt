@@ -30,13 +30,10 @@ class TubeBoxRepository(
     }
 
     suspend fun seedExamplesIfFirstLaunch() {
-        if (prefs.getBoolean(KEY_SEEDED, false)) return
-        val existingVideos = dao.countVideos()
-        val existingChannels = dao.countChannels()
-        if (existingVideos == 0 && existingChannels == 0) {
-            loadSampleExamples()
+        // Intentionally empty: new users start with a clean library guided by the interactive tutorial.
+        if (!prefs.getBoolean(KEY_SEEDED, false)) {
+            prefs.edit().putBoolean(KEY_SEEDED, true).apply()
         }
-        prefs.edit().putBoolean(KEY_SEEDED, true).apply()
     }
 
     suspend fun loadSampleExamples() {

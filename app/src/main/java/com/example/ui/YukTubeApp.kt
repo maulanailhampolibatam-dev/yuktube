@@ -104,6 +104,9 @@ fun YukTubeApp(
             showDoubleTapHint = state.showDoubleTapHint,
             isPreviewMode = false,
             onLaunchApp = viewModel::launchApp,
+            onOpenAppInfo = viewModel::openAppInfo,
+            onUninstallApp = viewModel::uninstallApp,
+            onHideApp = viewModel::hideSingleApp,
             onLaunchShortcut = viewModel::launchEssentialShortcut,
             onOpenYukTube = viewModel::openYukTubeMain,
             onDoubleTapVault = viewModel::requestOpenVault,
@@ -119,11 +122,24 @@ fun YukTubeApp(
         return
     }
 
-    // Show one-time installation tutorial guide (or replay from Settings)
-    if (!isHomeLauncher && ((state.settingsLoaded && !state.guideCompleted) || state.showGuideReplay)) {
+    // Show interactive one-time installation tutorial guide (or replay from Settings)
+    if (!isHomeLauncher &&
+        state.vaultOverlay == VaultOverlay.None &&
+        ((state.settingsLoaded && !state.guideCompleted) || state.showGuideReplay)
+    ) {
         YukTubeTheme(darkVaultMode = false) {
             OnboardingGuideScreen(
-                onFinish = viewModel::completeInitialGuide,
+                hasPin = state.hasPin,
+                isDefaultLauncher = state.isDefaultLauncher,
+                onSetupPinNow = { viewModel.openPinSetup(isChangingPin = state.hasPin) },
+                onOpenHomeDefaultNow = viewModel::openDefaultLauncherSettings,
+                onFinish = { openAddVideo ->
+                    viewModel.completeInitialGuide()
+                    if (openAddVideo) {
+                        addModalInitialUrl = ""
+                        showAddModal = true
+                    }
+                },
             )
         }
         return
@@ -268,6 +284,9 @@ fun YukTubeApp(
                     showDoubleTapHint = state.showDoubleTapHint,
                     isPreviewMode = true,
                     onLaunchApp = viewModel::launchApp,
+                    onOpenAppInfo = viewModel::openAppInfo,
+                    onUninstallApp = viewModel::uninstallApp,
+                    onHideApp = viewModel::hideSingleApp,
                     onLaunchShortcut = viewModel::launchEssentialShortcut,
                     onOpenYukTube = viewModel::closeVaultOverlay,
                     onDoubleTapVault = viewModel::requestOpenVault,

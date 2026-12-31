@@ -689,6 +689,38 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun openAppInfo(packageName: String) {
+        if (!appRepo.openAppInfo(packageName)) {
+            emitToast("Tidak dapat membuka Info Aplikasi.")
+        }
+    }
+
+    fun uninstallApp(packageName: String) {
+        if (!appRepo.uninstallApp(packageName)) {
+            emitToast("Tidak dapat membuka dialog uninstall.")
+        }
+    }
+
+    fun hideSingleApp(packageName: String) {
+        viewModelScope.launch {
+            val current = vaultPrefs.settingsFlow.first()
+            if (!current.hasPin) {
+                pendingAfterPinSetup = {
+                    viewModelScope.launch {
+                        val updated = vaultPrefs.settingsFlow.first().hiddenPackages + packageName
+                        vaultPrefs.saveHiddenPackages(updated, markOnboardingComplete = true)
+                        emitToast("Aplikasi disembunyikan ke Ruang Rahasia")
+                    }
+                }
+                emitToast("Buat PIN dulu untuk menyembunyikan aplikasi")
+                vaultLocal.update { it.copy(overlay = VaultOverlay.PinSetup(isChangingPin = false)) }
+                return@launch
+            }
+            vaultPrefs.saveHiddenPackages(current.hiddenPackages + packageName, markOnboardingComplete = true)
+            emitToast("Aplikasi disembunyikan ke Ruang Rahasia")
+        }
+    }
+
     fun launchEssentialShortcut(shortcut: EssentialShortcut) {
         if (!appRepo.launchEssentialShortcut(shortcut)) {
             emitToast("Tidak dapat membuka pintasan ini.")
