@@ -1,0 +1,6 @@
+{
+  "name": "YukTube",
+  "description": "Aplikasi gabungan fitur utama TubeBox dan fitur Ruang Rahasia ber-PIN dari Umpetin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

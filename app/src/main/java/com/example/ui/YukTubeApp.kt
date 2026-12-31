@@ -1,0 +1,332 @@
+package com.example.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.VideoItemDisplay
+import com.example.ui.components.PinVerifyDialog
+import com.example.ui.modals.AddLinkModal
+import com.example.ui.modals.PlayerModal
+import com.example.ui.screens.AppSelectorScreen
+import com.example.ui.screens.ChannelsScreen
+import com.example.ui.screens.HiddenVaultScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LauncherHomeScreen
+import com.example.ui.screens.PinSetupScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.YukTubeTheme
+
+@Composable
+fun YukTubeApp(
+    viewModel: YukTubeViewModel,
+    isHomeLauncher: Boolean = false,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingSharedUrl by viewModel.pendingSharedUrl.collectAsStateWithLifecycle()
+
+    var currentTab by remember { mutableStateOf(AppTab.HOME) }
+    var showAddModal by remember { mutableStateOf(false) }
+    var addModalInitialUrl by remember { mutableStateOf("") }
+    var activePlayerVideoId by remember { mutableStateOf<Long?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.toastMessages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(pendingSharedUrl) {
+        val shared = pendingSharedUrl
+        if (!shared.isNullOrBlank()) {
+            addModalInitialUrl = viewModel.consumePendingSharedUrl().orEmpty()
+            showAddModal = true
+        }
+    }
+
+    val activePlayerDisplay: VideoItemDisplay? = remember(activePlayerVideoId, state.allPublicVideos, state.vaultVideos) {
+        val id = activePlayerVideoId ?: return@remember null
+        state.allPublicVideos.firstOrNull { it.item.id == id }
+            ?: state.vaultVideos.firstOrNull { it.item.id == id }
+    }
+
+    val hiddenApps = remember(state.installedApps, state.hiddenPackages) {
+        state.installedApps.filter { it.packageName in state.hiddenPackages }
+    }
+    val visibleApps = remember(state.installedApps, state.hiddenPackages) {
+        state.installedApps.filter { it.packageName !in state.hiddenPackages }
+    }
+
+    // If launched as Android's Default Home Launcher (HomeActivity), render LauncherHomeScreen as root
+    if (isHomeLauncher && state.vaultOverlay == VaultOverlay.None) {
+        LauncherHomeScreen(
+            visibleApps = visibleApps,
+            isDefaultLauncher = state.isDefaultLauncher,
+            bannerDismissed = state.defaultLauncherBannerDismissed,
+            showDoubleTapHint = state.showDoubleTapHint,
+            isPreviewMode = false,
+            onLaunchApp = viewModel::launchApp,
+            onLaunchShortcut = viewModel::launchEssentialShortcut,
+            onOpenYukTube = viewModel::openYukTubeMain,
+            onDoubleTapVault = viewModel::requestOpenVault,
+            onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
+            onDismissBanner = viewModel::dismissDefaultLauncherBanner,
+        )
+        PinVerifyDialog(
+            state = state.pinDialog,
+            onDigit = viewModel::onVerifyPinDigit,
+            onBackspace = viewModel::onVerifyPinBackspace,
+            onDismiss = viewModel::dismissPinDialog,
+        )
+        return
+    }
+
+    YukTubeTheme(darkVaultMode = false) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (val overlay = state.vaultOverlay) {
+                VaultOverlay.None -> {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        floatingActionButton = {
+                            if (currentTab == AppTab.HOME) {
+                                ExtendedFloatingActionButton(
+                                    onClick = {
+                                        addModalInitialUrl = ""
+                                        showAddModal = true
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    text = { Text(stringResource(R.string.action_paste_link)) },
+                                    modifier = Modifier.testTag("fab_add_link"),
+                                )
+                            }
+                        },
+                        bottomBar = {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 2.dp,
+                            ) {
+                                AppTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    val icon = when (tab) {
+                                        AppTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
+                                        AppTab.CHANNELS -> if (selected) Icons.Rounded.Subscriptions else Icons.Outlined.Subscriptions
+                                        AppTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
+                                    }
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        icon = { Icon(icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label, maxLines = 1) },
+                                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                                    )
+                                }
+                            }
+                        },
+                    ) { innerPadding ->
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "tab_transition",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        ) { tab ->
+                            when (tab) {
+                                AppTab.HOME -> HomeScreen(
+                                    state = state,
+                                    onSearchChange = viewModel::setSearchQuery,
+                                    onSelectTag = viewModel::selectTagFilter,
+                                    onClearChannelFilter = { viewModel.setChannelFilterExplicit(null) },
+                                    onToggleHideWatched = viewModel::setHideWatched,
+                                    onResetFilters = viewModel::resetFilters,
+                                    onOpenVideo = { activePlayerVideoId = it.item.id },
+                                    onToggleWatched = { viewModel.toggleWatched(it.item) },
+                                    onOpenAddLink = {
+                                        addModalInitialUrl = ""
+                                        showAddModal = true
+                                    },
+                                    onOpenVault = viewModel::requestOpenVault,
+                                )
+                                AppTab.CHANNELS -> ChannelsScreen(
+                                    state = state,
+                                    onSelectChannel = { channelId ->
+                                        viewModel.setChannelFilterExplicit(channelId)
+                                        currentTab = AppTab.HOME
+                                    },
+                                    onAddManualChannel = viewModel::addChannel,
+                                    onImportChannelUrl = { parsed, name, tag ->
+                                        viewModel.importChannelFromUrl(parsed, name, tag)
+                                    },
+                                    onSyncChannel = viewModel::syncChannel,
+                                    onSyncAll = viewModel::syncAllChannels,
+                                    onDeleteChannel = viewModel::deleteChannel,
+                                )
+                                AppTab.SETTINGS -> SettingsScreen(
+                                    state = state,
+                                    onOpenVault = viewModel::requestOpenVault,
+                                    onOpenPinSetup = { changing -> viewModel.openPinSetup(changing) },
+                                    onOpenLauncherPreview = viewModel::openLauncherPreview,
+                                    onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
+                                    onToggleShowDoubleTapHint = viewModel::setShowDoubleTapHint,
+                                    onToggleHideWatched = viewModel::setHideWatched,
+                                    onLoadExamples = viewModel::loadSampleExamples,
+                                    onDeleteExamples = viewModel::deleteAllExamples,
+                                    onClearAllData = viewModel::clearAllData,
+                                    onExportJson = viewModel::exportJson,
+                                    onImportJson = viewModel::importJson,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is VaultOverlay.PinSetup -> PinSetupScreen(
+                    isChangingPin = overlay.isChangingPin,
+                    onPinConfirmed = { pin -> viewModel.savePin(pin, overlay.isChangingPin) },
+                    onBack = viewModel::backFromVaultSubscreen,
+                )
+
+                VaultOverlay.HiddenVault -> HiddenVaultScreen(
+                    hiddenApps = hiddenApps,
+                    vaultVideos = state.vaultVideos,
+                    onLaunchApp = viewModel::launchApp,
+                    onManageApps = viewModel::openAppSelector,
+                    onOpenVideo = { activePlayerVideoId = it.item.id },
+                    onToggleVideoWatched = { viewModel.toggleWatched(it.item) },
+                    onChangePin = { viewModel.openPinSetup(isChangingPin = true) },
+                    onOpenLauncher = viewModel::openLauncherPreview,
+                    onLockAndExit = viewModel::closeVaultOverlay,
+                )
+
+                VaultOverlay.AppSelector -> AppSelectorScreen(
+                    installedApps = state.installedApps,
+                    initialHiddenPackages = state.hiddenPackages,
+                    isLoading = state.isAppsLoading,
+                    onSave = viewModel::saveHiddenPackages,
+                    onBack = viewModel::backFromVaultSubscreen,
+                )
+
+                VaultOverlay.LauncherPreview -> LauncherHomeScreen(
+                    visibleApps = visibleApps,
+                    isDefaultLauncher = state.isDefaultLauncher,
+                    bannerDismissed = state.defaultLauncherBannerDismissed,
+                    showDoubleTapHint = state.showDoubleTapHint,
+                    isPreviewMode = true,
+                    onLaunchApp = viewModel::launchApp,
+                    onLaunchShortcut = viewModel::launchEssentialShortcut,
+                    onOpenYukTube = viewModel::closeVaultOverlay,
+                    onDoubleTapVault = viewModel::requestOpenVault,
+                    onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
+                    onDismissBanner = viewModel::dismissDefaultLauncherBanner,
+                    onExitPreview = viewModel::closeVaultOverlay,
+                )
+            }
+
+            if (showAddModal) {
+                AddLinkModal(
+                    initialUrl = addModalInitialUrl,
+                    channels = state.channels,
+                    availableTags = state.availableTags,
+                    isSyncing = state.isSyncing,
+                    onSaveVideo = { parsed, title, note, chName, tag, isHidden ->
+                        viewModel.addVideo(
+                            parsed = parsed,
+                            title = title,
+                            note = note,
+                            channelName = chName,
+                            tag = tag,
+                            isHiddenInVault = isHidden,
+                            onComplete = { showAddModal = false },
+                        )
+                    },
+                    onImportChannel = { parsed, customName, tag ->
+                        viewModel.importChannelFromUrl(parsed, customName, tag) { success ->
+                            if (success) showAddModal = false
+                        }
+                    },
+                    onDismiss = { showAddModal = false },
+                )
+            }
+
+            activePlayerDisplay?.let { display ->
+                YukTubeTheme(darkVaultMode = display.item.isHiddenInVault) {
+                    PlayerModal(
+                        display = display,
+                        availableTags = state.availableTags,
+                        onToggleWatched = { viewModel.toggleWatched(display.item) },
+                        onToggleVault = {
+                            viewModel.toggleVideoVaultStatus(display.item)
+                            if (state.hasPin) {
+                                activePlayerVideoId = null
+                            }
+                        },
+                        onSaveEdit = { title, note, channelName, tag ->
+                            viewModel.updateVideoDetails(
+                                item = display.item,
+                                title = title,
+                                note = note,
+                                channelName = channelName,
+                                tag = tag,
+                            )
+                        },
+                        onDelete = {
+                            viewModel.deleteVideo(display.item)
+                            activePlayerVideoId = null
+                        },
+                        onDismiss = { activePlayerVideoId = null },
+                    )
+                }
+            }
+
+            PinVerifyDialog(
+                state = state.pinDialog,
+                onDigit = viewModel::onVerifyPinDigit,
+                onBackspace = viewModel::onVerifyPinBackspace,
+                onDismiss = viewModel::dismissPinDialog,
+            )
+        }
+    }
+}

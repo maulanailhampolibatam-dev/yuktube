@@ -1,0 +1,76 @@
+<resources>
+    <string name="app_name">YukTube</string>
+    <string name="app_tagline">Kurasi video &amp; ruang privasi dalam satu genggaman</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_channel">Channel</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="action_paste_link">Tempel Link</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_mark_watched">Tandai Selesai</string>
+    <string name="action_mark_unwatched">Belum Ditonton</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_edit">Edit</string>
+
+    <!-- Preserved Copyright Notice (TubeBox & Umpetin) -->
+    <string name="copyright_creator">Dibuat oleh Maulana Ilham · 082287094835</string>
+    <string name="copyright_notice">© 2026 Maulana Ilham. Hak cipta dilindungi undang-undang.</string>
+    <string name="copyright_compact">© Maulana Ilham • 082287094835</string>
+
+    <!-- PIN Setup -->
+    <string name="pin_setup_title_create">Buat PIN Ruang Rahasia</string>
+    <string name="pin_setup_subtitle_create">Buat 4 digit PIN untuk melindungi aplikasi tersembunyi dan video privat Anda.</string>
+    <string name="pin_setup_title_confirm">Konfirmasi PIN Anda</string>
+    <string name="pin_setup_subtitle_confirm">Masukkan ulang 4 digit PIN yang baru saja Anda buat.</string>
+    <string name="pin_setup_error_mismatch">PIN tidak cocok. Silakan coba lagi dari awal.</string>
+    <string name="pin_setup_step_one">Langkah 1 dari 2</string>
+    <string name="pin_setup_step_two">Langkah 2 dari 2</string>
+    <string name="pin_change_title">Ubah PIN Ruang Rahasia</string>
+    <string name="pin_change_subtitle">Masukkan 4 digit PIN baru untuk ruang rahasia YukTube.</string>
+
+    <!-- App Selector -->
+    <string name="selector_title">Pilih Aplikasi Disembunyikan</string>
+    <string name="selector_subtitle">Aplikasi yang dicentang tidak akan tampil di App Drawer launcher dan hanya bisa dibuka dari Ruang Rahasia.</string>
+    <string name="selector_search_hint">Cari aplikasi…</string>
+    <string name="selector_selected_count">%1$d aplikasi disembunyikan</string>
+    <string name="selector_save_button">Simpan Pilihan</string>
+    <string name="selector_empty_search">Tidak ada aplikasi yang cocok dengan pencarian Anda.</string>
+    <string name="selector_loading">Memuat daftar aplikasi…</string>
+
+    <!-- Home Launcher -->
+    <string name="launcher_double_tap_hint">Ketuk 2× area kosong untuk Ruang Rahasia</string>
+    <string name="launcher_drawer_label">App Drawer</string>
+    <string name="launcher_drawer_search">Cari aplikasi…</string>
+    <string name="launcher_shortcut_phone">Telepon</string>
+    <string name="launcher_shortcut_camera">Kamera</string>
+    <string name="launcher_shortcut_browser">Browser</string>
+    <string name="launcher_shortcut_yuktube">YukTube</string>
+    <string name="launcher_set_default_title">Jadikan Home Default</string>
+    <string name="launcher_set_default_body">Aktifkan YukTube sebagai layar utama agar aplikasi tersembunyi tetap rapi dan mudah diakses dengan ketuk 2×.</string>
+    <string name="launcher_set_default_button">Buka Pengaturan</string>
+    <string name="launcher_default_active">Launcher Default Aktif</string>
+    <string name="launcher_dismiss">Nanti Saja</string>
+    <string name="launcher_no_visible_apps">Semua aplikasi sedang disembunyikan.</string>
+    <string name="launcher_app_not_found">Aplikasi tidak ditemukan di perangkat ini.</string>
+    <string name="launcher_open_vault_hint">Ketuk 2× layar</string>
+
+    <!-- PIN Verification Dialog -->
+    <string name="pin_verify_title">Masukkan PIN Rahasia</string>
+    <string name="pin_verify_subtitle">Akses Ruang Rahasia YukTube</string>
+    <string name="pin_verify_error">PIN salah (%1$d). Silakan coba lagi.</string>
+    <string name="pin_verify_cancel">Batal</string>
+    <string name="pin_verify_locked">Terlalu banyak percobaan. Tunggu %1$d detik.</string>
+
+    <!-- Hidden Vault -->
+    <string name="vault_title">Ruang Rahasia</string>
+    <string name="vault_subtitle">Terlindungi PIN · Aplikasi &amp; Video Privat</string>
+    <string name="vault_manage_button">Kelola Aplikasi</string>
+    <string name="vault_empty_title">Belum Ada Aplikasi Rahasia</string>
+    <string name="vault_empty_subtitle">Tekan tombol di bawah untuk menyembunyikan aplikasi dari App Drawer launcher.</string>
+    <string name="vault_empty_videos_title">Belum Ada Video Privat</string>
+    <string name="vault_empty_videos_subtitle">Saat menambah atau mengedit video, aktifkan opsi \"Simpan ke Ruang Rahasia\" agar tidak tampil di Beranda.</string>
+    <string name="vault_lock_action">Kunci &amp; Keluar</string>
+    <string name="vault_change_pin">Ubah PIN</string>
+    <string name="vault_hidden_count">%1$d Rahasia</string>
+</resources>
