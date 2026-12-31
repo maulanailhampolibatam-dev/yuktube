@@ -59,6 +59,13 @@ data class VideoItemEntity(
             normalizedUrl = originalUrl,
         ).embedUrl
 
+    fun buildEmbedHtml(origin: String): String = ParsedYouTubeLink(
+        type = contentType,
+        videoId = videoId,
+        listId = listId,
+        normalizedUrl = originalUrl,
+    ).buildEmbedHtml(origin)
+
     val externalUrl: String
         get() = ParsedYouTubeLink(
             type = contentType,

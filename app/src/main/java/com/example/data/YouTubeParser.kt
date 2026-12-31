@@ -29,14 +29,69 @@ data class ParsedYouTubeLink(
     get() =
       when {
         type == YouTubeContentType.PLAYLIST && !listId.isNullOrBlank() ->
-          "https://www.youtube-nocookie.com/embed/videoseries?list=$listId&rel=0&modestbranding=1&playsinline=1"
+          "https://www.youtube.com/embed/videoseries?list=$listId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1"
         !videoId.isNullOrBlank() && !listId.isNullOrBlank() ->
-          "https://www.youtube-nocookie.com/embed/$videoId?list=$listId&rel=0&modestbranding=1&playsinline=1"
+          "https://www.youtube.com/embed/$videoId?list=$listId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1"
         !videoId.isNullOrBlank() ->
-          "https://www.youtube-nocookie.com/embed/$videoId?rel=0&modestbranding=1&playsinline=1"
+          "https://www.youtube.com/embed/$videoId?rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1"
         else ->
-          "https://www.youtube-nocookie.com/embed/videoseries?list=${listId.orEmpty()}&rel=0&modestbranding=1"
+          "https://www.youtube.com/embed/videoseries?list=${listId.orEmpty()}&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1"
       }
+
+  /**
+   * Builds a full-bleed HTML5 iframe document so Android WebView always sends a valid
+   * HTTPS Referer header (fixes YouTube Error 153) and prevents redirecting to m.youtube.com.
+   */
+  fun buildEmbedHtml(origin: String = "https://com.aistudio.yuktube.mknvtr"): String {
+    val safeVideoId = videoId?.replace(Regex("[^A-Za-z0-9_-]"), "").orEmpty()
+    val safeListId = listId?.replace(Regex("[^A-Za-z0-9_-]"), "").orEmpty()
+    val src = when {
+      type == YouTubeContentType.PLAYLIST && safeListId.isNotEmpty() ->
+        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+      safeVideoId.isNotEmpty() && safeListId.isNotEmpty() ->
+        "https://www.youtube.com/embed/$safeVideoId?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+      safeVideoId.isNotEmpty() ->
+        "https://www.youtube.com/embed/$safeVideoId?rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+      else ->
+        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+    }
+    return """
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <meta name="referrer" content="strict-origin-when-cross-origin" />
+        <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          html, body {
+            width: 100%;
+            height: 100%;
+            background: #000000;
+            overflow: hidden;
+          }
+          iframe {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            border: 0;
+            background: #000000;
+          }
+        </style>
+      </head>
+      <body>
+        <iframe
+          src="$src"
+          title="YukTube Player"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+          allowfullscreen>
+        </iframe>
+      </body>
+      </html>
+    """.trimIndent()
+  }
 
   val externalUrl: String
     get() =
