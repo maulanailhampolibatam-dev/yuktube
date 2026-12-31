@@ -71,6 +71,7 @@ fun SettingsScreen(
     onOpenPinSetup: (Boolean) -> Unit,
     onOpenLauncherPreview: () -> Unit,
     onOpenDefaultLauncherSettings: () -> Unit,
+    onOpenGuide: () -> Unit,
     onToggleShowDoubleTapHint: (Boolean) -> Unit,
     onToggleHideWatched: (Boolean) -> Unit,
     onLoadExamples: () -> Unit,
@@ -306,6 +307,21 @@ fun SettingsScreen(
                         Text(
                             text = if (state.isDefaultLauncher) "Launcher Default Aktif · Atur"
                             else "Jadikan YukTube Home Default",
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenGuide,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Lihat Panduan Awal",
                             modifier = Modifier.weight(1f),
                         )
                         Icon(

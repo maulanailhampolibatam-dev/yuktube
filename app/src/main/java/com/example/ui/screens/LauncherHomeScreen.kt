@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -36,6 +35,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,13 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,8 +71,8 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.EssentialShortcut
 import com.example.data.InstalledApp
-import com.example.ui.components.CopyrightFooter
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
+import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.YukTubeTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -124,37 +123,36 @@ fun LauncherHomeScreen(
         else visibleApps.filter { it.label.lowercase().contains(q) }
     }
 
-    val wallpaperPreview = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_launcher_wallpaper)
-    } else null
+    // Subtle text shadow keeps clock & labels readable on ANY user wallpaper (light or dark)
+    val wallpaperShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.45f),
+            offset = Offset(0f, 2f),
+            blurRadius = 8f,
+        )
+    }
 
     YukTubeTheme(darkVaultMode = true) {
+        // Real Home Launcher mode is completely transparent ("bening") so Android's live wallpaper shows through
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0F1115)),
-        ) {
-            AsyncImage(
-                model = R.drawable.img_launcher_wallpaper,
-                contentDescription = null,
-                placeholder = wallpaperPreview,
-                error = wallpaperPreview,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.25f),
-                            0.55f to Color.Black.copy(alpha = 0.45f),
-                            1f to Color.Black.copy(alpha = 0.82f),
+                .then(
+                    if (isPreviewMode) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF1F2937).copy(alpha = 0.86f),
+                                    Color(0xFF111827).copy(alpha = 0.92f),
+                                )
+                            )
                         )
-                    )
-            )
-
-            // Double-tap anywhere in the empty home canvas to open Ruang Rahasia!
+                    } else {
+                        Modifier.background(Color.Transparent)
+                    }
+                ),
+        ) {
+            // Double-tap anywhere in empty wallpaper space opens Ruang Rahasia silently
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -164,13 +162,13 @@ fun LauncherHomeScreen(
                         onDoubleClick = onDoubleTapVault,
                     )
                     .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top Row (optional preview exit button + default launcher prompt)
+                // Top area: Minimal Android stock-style clock/date ("At a Glance") + optional preview exit
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (isPreviewMode) {
                         Row(
@@ -185,19 +183,61 @@ fun LauncherHomeScreen(
                                 )
                             }
                             Text(
-                                text = "Pratinjau Launcher",
+                                text = "Pratinjau Launcher Bening",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
                             )
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Stock Android clean At-a-Glance date & time
+                    Text(
+                        text = dateText,
+                        style = TextStyle(
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 18.sp,
+                            color = Color.White,
+                            shadow = wallpaperShadow,
+                        ),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    Text(
+                        text = timeText,
+                        style = TextStyle(
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 64.sp,
+                            letterSpacing = (-2).sp,
+                            color = Color.White,
+                            shadow = wallpaperShadow,
+                        ),
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+
+                    if (showDoubleTapHint) {
+                        Text(
+                            text = stringResource(R.string.launcher_double_tap_hint),
+                            style = TextStyle(
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.85f),
+                                shadow = wallpaperShadow,
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+
                     AnimatedVisibility(visible = !isDefaultLauncher && !bannerDismissed) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF14181F).copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -207,19 +247,22 @@ fun LauncherHomeScreen(
                                     text = stringResource(R.string.launcher_set_default_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = Color.White,
                                 )
                                 Text(
                                     text = stringResource(R.string.launcher_set_default_body),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color.White.copy(alpha = 0.8f),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = onOpenDefaultLauncherSettings) {
                                         Text(stringResource(R.string.launcher_set_default_button))
                                     }
                                     TextButton(onClick = onDismissBanner) {
-                                        Text(stringResource(R.string.launcher_dismiss))
+                                        Text(
+                                            stringResource(R.string.launcher_dismiss),
+                                            color = Color.White.copy(alpha = 0.8f),
+                                        )
                                     }
                                 }
                             }
@@ -227,113 +270,81 @@ fun LauncherHomeScreen(
                     }
                 }
 
-                // Minimalist Live Clock + Hint
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = timeText,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 68.sp,
-                        letterSpacing = (-2).sp,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.78f),
-                    )
-                    if (showDoubleTapHint) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.12f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.launcher_double_tap_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-
-                // Bottom Dock + App Drawer Trigger + Copyright
+                // Bottom area: Minimal transparent App Drawer handle + Clean Stock-Style Glass Dock
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.12f),
+                    // Minimal drawer pill
+                    Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { drawerOpen = true },
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .clickable { drawerOpen = true }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowUp,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = stringResource(R.string.launcher_drawer_label),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
+                                text = "Semua Aplikasi",
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                    shadow = wallpaperShadow,
+                                ),
                             )
                         }
                     }
 
-                    // Essential Dock (Telepon, Kamera, Browser, YukTube)
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        modifier = Modifier.fillMaxWidth(),
+                    // Clean translucent stock-Android dock row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            DockShortcutButton(
-                                icon = Icons.Outlined.Phone,
-                                label = stringResource(R.string.launcher_shortcut_phone),
-                                onClick = { onLaunchShortcut(EssentialShortcut.PHONE) },
-                            )
-                            DockShortcutButton(
-                                icon = Icons.Outlined.CameraAlt,
-                                label = stringResource(R.string.launcher_shortcut_camera),
-                                onClick = { onLaunchShortcut(EssentialShortcut.CAMERA) },
-                            )
-                            DockShortcutButton(
-                                icon = Icons.Outlined.Language,
-                                label = stringResource(R.string.launcher_shortcut_browser),
-                                onClick = { onLaunchShortcut(EssentialShortcut.BROWSER) },
-                            )
-                            DockShortcutButton(
-                                icon = Icons.Rounded.PlayArrow,
-                                label = stringResource(R.string.launcher_shortcut_yuktube),
-                                accent = true,
-                                onClick = {
-                                    if (isPreviewMode) onExitPreview() else onOpenYukTube()
-                                },
-                            )
-                        }
+                        DockShortcutButton(
+                            icon = Icons.Outlined.Phone,
+                            label = stringResource(R.string.launcher_shortcut_phone),
+                            shadow = wallpaperShadow,
+                            onClick = { onLaunchShortcut(EssentialShortcut.PHONE) },
+                        )
+                        DockShortcutButton(
+                            icon = Icons.Outlined.CameraAlt,
+                            label = stringResource(R.string.launcher_shortcut_camera),
+                            shadow = wallpaperShadow,
+                            onClick = { onLaunchShortcut(EssentialShortcut.CAMERA) },
+                        )
+                        DockShortcutButton(
+                            icon = Icons.Outlined.Language,
+                            label = stringResource(R.string.launcher_shortcut_browser),
+                            shadow = wallpaperShadow,
+                            onClick = { onLaunchShortcut(EssentialShortcut.BROWSER) },
+                        )
+                        DockShortcutButton(
+                            icon = Icons.Rounded.PlayArrow,
+                            label = stringResource(R.string.launcher_shortcut_yuktube),
+                            accent = true,
+                            shadow = wallpaperShadow,
+                            onClick = {
+                                if (isPreviewMode) onExitPreview() else onOpenYukTube()
+                            },
+                        )
                     }
-
-                    CopyrightFooter()
                 }
             }
 
@@ -341,7 +352,7 @@ fun LauncherHomeScreen(
                 ModalBottomSheet(
                     onDismissRequest = { drawerOpen = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color(0xFF14181F).copy(alpha = 0.90f),
                 ) {
                     Column(
                         modifier = Modifier
@@ -355,7 +366,7 @@ fun LauncherHomeScreen(
                             onValueChange = { drawerSearch = it },
                             placeholder = { Text(stringResource(R.string.launcher_drawer_search)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(999.dp),
                             leadingIcon = { Icon(Icons.Outlined.Search, null) },
                             trailingIcon = {
                                 if (drawerSearch.isNotEmpty()) {
@@ -371,7 +382,7 @@ fun LauncherHomeScreen(
                             Text(
                                 text = stringResource(R.string.launcher_no_visible_apps),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -382,10 +393,10 @@ fun LauncherHomeScreen(
                                 columns = GridCells.Adaptive(minSize = 78.dp),
                                 contentPadding = PaddingValues(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(380.dp),
+                                    .height(420.dp),
                             ) {
                                 items(filteredDrawerApps, key = { it.packageName }) { app ->
                                     Column(
@@ -399,10 +410,12 @@ fun LauncherHomeScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.size(50.dp),
+                                        Box(
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.08f)),
+                                            contentAlignment = Alignment.Center,
                                         ) {
                                             if (app.icon != null) {
                                                 AsyncImage(
@@ -413,15 +426,13 @@ fun LauncherHomeScreen(
                                                         .padding(6.dp),
                                                 )
                                             } else {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(Icons.Rounded.Apps, null)
-                                                }
+                                                Icon(Icons.Rounded.Apps, null, tint = Color.White)
                                             }
                                         }
                                         Text(
                                             text = app.label,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center,
@@ -442,6 +453,7 @@ private fun DockShortcutButton(
     icon: ImageVector,
     label: String,
     accent: Boolean = false,
+    shadow: Shadow,
     onClick: () -> Unit,
 ) {
     Column(
@@ -454,11 +466,11 @@ private fun DockShortcutButton(
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .background(
                     if (accent) MaterialTheme.colorScheme.primary
-                    else Color.White.copy(alpha = 0.14f)
+                    else Color.White.copy(alpha = 0.22f)
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -466,13 +478,18 @@ private fun DockShortcutButton(
                 imageVector = icon,
                 contentDescription = label,
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.85f),
+            style = TextStyle(
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                shadow = shadow,
+            ),
             maxLines = 1,
         )
     }

@@ -48,6 +48,7 @@ import com.example.ui.screens.ChannelsScreen
 import com.example.ui.screens.HiddenVaultScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LauncherHomeScreen
+import com.example.ui.screens.OnboardingGuideScreen
 import com.example.ui.screens.PinSetupScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.YukTubeTheme
@@ -115,6 +116,16 @@ fun YukTubeApp(
             onBackspace = viewModel::onVerifyPinBackspace,
             onDismiss = viewModel::dismissPinDialog,
         )
+        return
+    }
+
+    // Show one-time installation tutorial guide (or replay from Settings)
+    if (!isHomeLauncher && ((state.settingsLoaded && !state.guideCompleted) || state.showGuideReplay)) {
+        YukTubeTheme(darkVaultMode = false) {
+            OnboardingGuideScreen(
+                onFinish = viewModel::completeInitialGuide,
+            )
+        }
         return
     }
 
@@ -210,6 +221,7 @@ fun YukTubeApp(
                                     onOpenPinSetup = { changing -> viewModel.openPinSetup(changing) },
                                     onOpenLauncherPreview = viewModel::openLauncherPreview,
                                     onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
+                                    onOpenGuide = viewModel::openGuideReplay,
                                     onToggleShowDoubleTapHint = viewModel::setShowDoubleTapHint,
                                     onToggleHideWatched = viewModel::setHideWatched,
                                     onLoadExamples = viewModel::loadSampleExamples,
@@ -292,33 +304,11 @@ fun YukTubeApp(
             }
 
             activePlayerDisplay?.let { display ->
-                YukTubeTheme(darkVaultMode = display.item.isHiddenInVault) {
-                    PlayerModal(
-                        display = display,
-                        availableTags = state.availableTags,
-                        onToggleWatched = { viewModel.toggleWatched(display.item) },
-                        onToggleVault = {
-                            viewModel.toggleVideoVaultStatus(display.item)
-                            if (state.hasPin) {
-                                activePlayerVideoId = null
-                            }
-                        },
-                        onSaveEdit = { title, note, channelName, tag ->
-                            viewModel.updateVideoDetails(
-                                item = display.item,
-                                title = title,
-                                note = note,
-                                channelName = channelName,
-                                tag = tag,
-                            )
-                        },
-                        onDelete = {
-                            viewModel.deleteVideo(display.item)
-                            activePlayerVideoId = null
-                        },
-                        onDismiss = { activePlayerVideoId = null },
-                    )
-                }
+                PlayerModal(
+                    display = display,
+                    onToggleWatched = { viewModel.toggleWatched(display.item) },
+                    onDismiss = { activePlayerVideoId = null },
+                )
             }
 
             PinVerifyDialog(

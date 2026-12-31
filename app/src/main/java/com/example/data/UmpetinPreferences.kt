@@ -22,6 +22,7 @@ private val Context.umpetinDataStore: DataStore<Preferences> by preferencesDataS
 data class StoredSettings(
     val hasPin: Boolean = false,
     val onboardingCompleted: Boolean = false,
+    val guideCompleted: Boolean = false,
     val hiddenPackages: Set<String> = emptySet(),
     val defaultLauncherBannerDismissed: Boolean = false,
     val showDoubleTapHint: Boolean = false,
@@ -33,6 +34,7 @@ class UmpetinPreferences(private val context: Context) {
         val PIN_HASH = stringPreferencesKey("pin_hash_protected")
         val PIN_SALT = stringPreferencesKey("pin_salt_b64")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val GUIDE_COMPLETED = booleanPreferencesKey("initial_guide_completed")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val BANNER_DISMISSED = booleanPreferencesKey("default_launcher_banner_dismissed")
         val SHOW_DOUBLE_TAP_HINT = booleanPreferencesKey("show_double_tap_hint")
@@ -46,6 +48,7 @@ class UmpetinPreferences(private val context: Context) {
             StoredSettings(
                 hasPin = !prefs[Keys.PIN_HASH].isNullOrBlank() && !prefs[Keys.PIN_SALT].isNullOrBlank(),
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                guideCompleted = prefs[Keys.GUIDE_COMPLETED] ?: false,
                 hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
                 defaultLauncherBannerDismissed = prefs[Keys.BANNER_DISMISSED] ?: false,
                 showDoubleTapHint = prefs[Keys.SHOW_DOUBLE_TAP_HINT] ?: false,
@@ -75,6 +78,12 @@ class UmpetinPreferences(private val context: Context) {
             if (markOnboardingComplete) {
                 prefs[Keys.ONBOARDING_COMPLETED] = true
             }
+        }
+    }
+
+    suspend fun setGuideCompleted(completed: Boolean) {
+        context.umpetinDataStore.edit { prefs ->
+            prefs[Keys.GUIDE_COMPLETED] = completed
         }
     }
 

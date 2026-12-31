@@ -6,8 +6,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <style name="Theme.YukTube.Launcher" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0F1115</item>
+    <!-- Transparent wallpaper-backed theme mimicking stock Android launcher -->
+    <style name="Theme.YukTube.Launcher" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

@@ -72,14 +72,17 @@ data class YukTubeUiState(
     val isSyncing: Boolean = false,
     val syncingChannelId: Long? = null,
     // Umpetin vault & launcher state
+    val settingsLoaded: Boolean = false,
     val vaultOverlay: VaultOverlay = VaultOverlay.None,
     val hasPin: Boolean = false,
+    val guideCompleted: Boolean = true,
+    val showGuideReplay: Boolean = false,
     val installedApps: List<InstalledApp> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val isAppsLoading: Boolean = false,
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherBannerDismissed: Boolean = false,
-    val showDoubleTapHint: Boolean = true,
+    val showDoubleTapHint: Boolean = false,
     val pinDialog: PinDialogState = PinDialogState(),
 )
 
@@ -94,6 +97,7 @@ private data class VaultLocalState(
     val installedApps: List<InstalledApp> = emptyList(),
     val isAppsLoading: Boolean = false,
     val isDefaultLauncher: Boolean = false,
+    val showGuideReplay: Boolean = false,
     val pinDialog: PinDialogState = PinDialogState(),
 )
 
@@ -209,8 +213,11 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
         vaultLocal,
     ) { core, settings, local ->
         core.copy(
+            settingsLoaded = true,
             vaultOverlay = local.overlay,
             hasPin = settings.hasPin,
+            guideCompleted = settings.guideCompleted,
+            showGuideReplay = local.showGuideReplay,
             hiddenPackages = settings.hiddenPackages,
             defaultLauncherBannerDismissed = settings.defaultLauncherBannerDismissed,
             showDoubleTapHint = settings.showDoubleTapHint,
@@ -712,6 +719,17 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             vaultPrefs.setShowDoubleTapHint(show)
         }
+    }
+
+    fun completeInitialGuide() {
+        viewModelScope.launch {
+            vaultPrefs.setGuideCompleted(true)
+            vaultLocal.update { it.copy(showGuideReplay = false) }
+        }
+    }
+
+    fun openGuideReplay() {
+        vaultLocal.update { it.copy(showGuideReplay = true) }
     }
 
     private fun emitToast(message: String) {
