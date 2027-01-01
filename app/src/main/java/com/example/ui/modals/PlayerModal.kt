@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -55,8 +56,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,9 +78,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.data.ParsedYouTubeLink
 import com.example.data.VideoItemDisplay
+import com.example.data.YouTubeContentType
+import com.example.data.YouTubeParseResult
+import com.example.data.YouTubeParser
 import com.example.ui.theme.VaultEmerald
 import com.example.ui.theme.YukTubeTheme
+import kotlinx.coroutines.launch
+
+private data class ActivePlaybackItem(
+    val title: String,
+    val subtitle: String,
+    val contentLabel: String,
+    val embedHtml: String,
+    val videoId: String?,
+    val isOriginal: Boolean,
+)
 
 private class YukTubePlayerBridge(
     private val mainHandler: Handler,
@@ -127,22 +144,121 @@ fun PlayerModal(
     }
 
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val coroutineScope = rememberCoroutineScope()
 
-    fun returnToOriginalVideo() {
+    val originalEntry = remember(item.id, item.title, display.channelName, item.videoId, item.listId, item.type, embedHtml) {
+        ActivePlaybackItem(
+            title = item.title,
+            subtitle = display.channelName,
+            contentLabel = item.contentType.label,
+            embedHtml = embedHtml,
+            videoId = item.videoId,
+            isOriginal = true,
+        )
+    }
+
+    // History stack so tapping recommended videos stays inside YukTube and Back always returns cleanly
+    val playbackStack = remember(item.id) {
+        mutableStateListOf(originalEntry)
+    }
+    val currentEntry = playbackStack.lastOrNull() ?: originalEntry
+    val isShowingRecommendation = playbackStack.size > 1 || hasDriftedFromOriginal
+
+    fun loadHtmlEntry(entry: ActivePlaybackItem) {
         val wv = webViewRef.value ?: return
         isVideoEnded = false
-        hasDriftedFromOriginal = false
-        wv.evaluateJavascript("window.yukReturnToOriginal && window.yukReturnToOriginal()") { result ->
-            if (result != "true") {
-                wv.loadDataWithBaseURL(
-                    appOrigin,
-                    embedHtml,
-                    "text/html",
-                    "UTF-8",
-                    null,
-                )
+        hasDriftedFromOriginal = !entry.isOriginal
+        wv.tag = "${item.id}_${entry.videoId}_${playbackStack.size}"
+        wv.loadDataWithBaseURL(
+            appOrigin,
+            entry.embedHtml,
+            "text/html",
+            "UTF-8",
+            null,
+        )
+    }
+
+    fun openRecommendedLink(rawUrl: String): Boolean {
+        val parsedResult = YouTubeParser.parse(rawUrl)
+        if (parsedResult !is YouTubeParseResult.Success) return false
+        val link: ParsedYouTubeLink = parsedResult.link
+        if (link.type == YouTubeContentType.CHANNEL) return false
+        if (link.videoId.isNullOrBlank() && link.listId.isNullOrBlank()) return false
+
+        // Avoid pushing duplicate consecutive video
+        if (link.videoId != null && link.videoId == currentEntry.videoId) {
+            return true
+        }
+
+        val newEntry = ActivePlaybackItem(
+            title = "Memuat video…",
+            subtitle = "",
+            contentLabel = link.type.label,
+            embedHtml = link.buildEmbedHtml(origin = appOrigin),
+            videoId = link.videoId,
+            isOriginal = false,
+        )
+        playbackStack.add(newEntry)
+        loadHtmlEntry(newEntry)
+
+        // Silently fetch real title for top bar without touching external YouTube
+        coroutineScope.launch {
+            val meta = YouTubeParser.fetchMetadata(link)
+            if (meta != null) {
+                val idx = playbackStack.indexOfLast { it.videoId == link.videoId && !it.isOriginal }
+                if (idx >= 0) {
+                    playbackStack[idx] = playbackStack[idx].copy(
+                        title = meta.title ?: playbackStack[idx].title,
+                        subtitle = meta.authorName.orEmpty(),
+                    )
+                }
             }
         }
+        return true
+    }
+
+    fun handleIncomingUrl(rawUrl: String): Boolean {
+        if (rawUrl.isBlank()) return false
+        val isYouTubeHost = rawUrl.contains("youtube.com", ignoreCase = true) ||
+            rawUrl.contains("youtu.be", ignoreCase = true) ||
+            rawUrl.contains("youtube-nocookie.com", ignoreCase = true)
+        if (isYouTubeHost) {
+            val isDirectEmbed = rawUrl.contains("youtube.com/embed/", ignoreCase = true) ||
+                rawUrl.contains("youtube-nocookie.com/embed/", ignoreCase = true)
+            if (!isDirectEmbed) {
+                // Convert watch / shorts / youtu.be / playlist recommendation taps into in-app embed playback
+                openRecommendedLink(rawUrl)
+                return true
+            }
+        }
+        return false
+    }
+
+    fun returnToPreviousVideo() {
+        isVideoEnded = false
+        if (playbackStack.size > 1) {
+            playbackStack.removeAt(playbackStack.lastIndex)
+            val prev = playbackStack.lastOrNull() ?: originalEntry
+            loadHtmlEntry(prev)
+        } else {
+            // Reload original embed cleanly (also closes any expanded in-player recommendation grid)
+            val wv = webViewRef.value ?: return
+            hasDriftedFromOriginal = false
+            wv.evaluateJavascript("window.yukReturnToOriginal && window.yukReturnToOriginal()") { result ->
+                if (result != "true") {
+                    loadHtmlEntry(originalEntry)
+                }
+            }
+        }
+    }
+
+    fun returnToOriginalVideo() {
+        isVideoEnded = false
+        hasDriftedFromOriginal = false
+        while (playbackStack.size > 1) {
+            playbackStack.removeAt(playbackStack.lastIndex)
+        }
+        loadHtmlEntry(originalEntry)
     }
 
     fun replayCurrentVideo() {
@@ -150,13 +266,7 @@ fun PlayerModal(
         isVideoEnded = false
         wv.evaluateJavascript("window.yukReplay && window.yukReplay()") { result ->
             if (result != "true") {
-                wv.loadDataWithBaseURL(
-                    appOrigin,
-                    embedHtml,
-                    "text/html",
-                    "UTF-8",
-                    null,
-                )
+                loadHtmlEntry(currentEntry)
             }
         }
     }
@@ -183,13 +293,16 @@ fun PlayerModal(
         }
     }
 
-    // Back button returns to the original video if user clicked a recommendation; otherwise exits player
+    // Back button returns to the previous/original video if user opened a recommendation; otherwise exits player
     BackHandler {
         when {
             customFullscreenView != null -> {
                 customViewCallback?.onCustomViewHidden()
                 customFullscreenView = null
                 customViewCallback = null
+            }
+            playbackStack.size > 1 -> {
+                returnToPreviousVideo()
             }
             hasDriftedFromOriginal -> {
                 returnToOriginalVideo()
@@ -233,8 +346,8 @@ fun PlayerModal(
                             javaScriptEnabled = true
                             domStorageEnabled = true
                             mediaPlaybackRequiresUserGesture = false
-                            javaScriptCanOpenWindowsAutomatically = false
-                            setSupportMultipleWindows(false)
+                            javaScriptCanOpenWindowsAutomatically = true
+                            setSupportMultipleWindows(true)
                             loadWithOverviewMode = false
                             useWideViewPort = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -244,7 +357,9 @@ fun PlayerModal(
                             YukTubePlayerBridge(
                                 mainHandler = mainHandler,
                                 onDriftChangedCallback = { drifted ->
-                                    hasDriftedFromOriginal = drifted
+                                    if (playbackStack.size <= 1) {
+                                        hasDriftedFromOriginal = drifted
+                                    }
                                     if (drifted) isVideoEnded = false
                                 },
                                 onVideoEndedCallback = { ended ->
@@ -254,6 +369,52 @@ fun PlayerModal(
                             "YukTubeBridge",
                         )
                         webChromeClient = object : WebChromeClient() {
+                            override fun onCreateWindow(
+                                view: WebView?,
+                                isDialog: Boolean,
+                                isUserGesture: Boolean,
+                                resultMsg: Message?,
+                            ): Boolean {
+                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                val parentCtx = view?.context ?: return false
+                                // Intercept target="_blank" taps on YouTube's bottom recommendation cards
+                                val tempWebView = WebView(parentCtx).apply {
+                                    settings.javaScriptEnabled = false
+                                    webViewClient = object : WebViewClient() {
+                                        private var handled = false
+
+                                        private fun intercept(popupView: WebView?, targetUrl: String) {
+                                            if (handled) return
+                                            handled = true
+                                            popupView?.stopLoading()
+                                            mainHandler.post {
+                                                handleIncomingUrl(targetUrl)
+                                                popupView?.destroy()
+                                            }
+                                        }
+
+                                        override fun shouldOverrideUrlLoading(
+                                            popupView: WebView?,
+                                            request: WebResourceRequest?,
+                                        ): Boolean {
+                                            intercept(popupView, request?.url?.toString().orEmpty())
+                                            return true
+                                        }
+
+                                        override fun onPageStarted(
+                                            popupView: WebView?,
+                                            url: String?,
+                                            favicon: android.graphics.Bitmap?,
+                                        ) {
+                                            intercept(popupView, url.orEmpty())
+                                        }
+                                    }
+                                }
+                                transport.webView = tempWebView
+                                resultMsg.sendToTarget()
+                                return true
+                            }
+
                             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                                 if (view == null) return
                                 customFullscreenView = view
@@ -286,40 +447,53 @@ fun PlayerModal(
                                 view: WebView?,
                                 request: WebResourceRequest?,
                             ): Boolean {
-                                // Always allow iframe sub-resources needed for playback
-                                if (request?.isForMainFrame == false) return false
                                 val url = request?.url?.toString().orEmpty()
+                                if (request?.isForMainFrame == false) {
+                                    // Catch recommendation watch/shorts links clicked inside the iframe
+                                    return if (url.contains("youtube.com/watch", ignoreCase = true) ||
+                                        url.contains("m.youtube.com/watch", ignoreCase = true) ||
+                                        url.contains("youtube.com/shorts/", ignoreCase = true) ||
+                                        url.contains("youtu.be/", ignoreCase = true)
+                                    ) {
+                                        mainHandler.post { handleIncomingUrl(url) }
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                                 val isAllowedEmbed = url == "about:blank" ||
                                     url == appOrigin ||
                                     url == "$appOrigin/" ||
                                     url.contains("youtube.com/embed/") ||
                                     url.contains("youtube-nocookie.com/embed/") ||
                                     url.contains("googlevideo.com")
-                                // Block all redirects to YouTube app / m.youtube.com / external browser
-                                return !isAllowedEmbed
+                                if (isAllowedEmbed) return false
+                                // Open tapped YouTube recommendation inside YukTube; block external YouTube redirects
+                                mainHandler.post { handleIncomingUrl(url) }
+                                return true
                             }
                         }
                         loadDataWithBaseURL(
                             appOrigin,
-                            embedHtml,
+                            originalEntry.embedHtml,
                             "text/html",
                             "UTF-8",
                             null,
                         )
-                        tag = "${item.id}_${item.videoId}_${item.listId}"
+                        tag = "${item.id}_${item.videoId}_1"
                         webViewRef.value = this
                     }
                 },
                 update = { wv ->
                     val currentTag = wv.tag as? String
-                    val nextTag = "${item.id}_${item.videoId}_${item.listId}"
+                    val nextTag = "${item.id}_${currentEntry.videoId}_${playbackStack.size}"
                     if (currentTag != nextTag) {
                         wv.tag = nextTag
-                        hasDriftedFromOriginal = false
+                        hasDriftedFromOriginal = !currentEntry.isOriginal
                         isVideoEnded = false
                         wv.loadDataWithBaseURL(
                             appOrigin,
-                            embedHtml,
+                            currentEntry.embedHtml,
                             "text/html",
                             "UTF-8",
                             null,
@@ -401,8 +575,8 @@ fun PlayerModal(
             ) {
                 IconButton(
                     onClick = {
-                        if (hasDriftedFromOriginal) {
-                            returnToOriginalVideo()
+                        if (isShowingRecommendation) {
+                            returnToPreviousVideo()
                         } else {
                             onDismiss()
                         }
@@ -414,14 +588,14 @@ fun PlayerModal(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = if (hasDriftedFromOriginal) "Kembali ke Video Awal" else "Kembali",
+                        contentDescription = if (isShowingRecommendation) "Kembali ke Video Sebelumnya" else "Kembali",
                         tint = Color.White,
                     )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (hasDriftedFromOriginal) "Kembali ke: ${item.title}" else item.title,
+                        text = currentEntry.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White,
                         maxLines = 1,
@@ -432,13 +606,13 @@ fun PlayerModal(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = if (hasDriftedFromOriginal) "Rekomendasi" else item.contentType.label,
+                            text = if (isShowingRecommendation) "Rekomendasi" else currentEntry.contentLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFF4D4D),
                         )
-                        if (display.channelName.isNotBlank() && !hasDriftedFromOriginal) {
+                        if (currentEntry.subtitle.isNotBlank()) {
                             Text(
-                                text = "• ${display.channelName}",
+                                text = "• ${currentEntry.subtitle}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.76f),
                                 maxLines = 1,
@@ -448,13 +622,13 @@ fun PlayerModal(
                     }
                 }
 
-                // Always-reachable 1-tap Return/Replay original video button
+                // Always-reachable 1-tap Return/Replay original video button (also closes expanded recommendation shelf)
                 IconButton(
                     onClick = { returnToOriginalVideo() },
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(
-                            if (hasDriftedFromOriginal) Color(0xFFFF0000)
+                            if (isShowingRecommendation) Color(0xFFFF0000)
                             else Color.Black.copy(alpha = 0.52f)
                         )
                         .testTag("player_return_original_button"),
@@ -514,7 +688,7 @@ fun PlayerModal(
 
             // Prominent floating "Kembali ke Video Utama" pill whenever viewer navigates to a recommendation
             AnimatedVisibility(
-                visible = hasDriftedFromOriginal,
+                visible = isShowingRecommendation,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier
