@@ -40,20 +40,23 @@ data class ParsedYouTubeLink(
 
   /**
    * Builds a full-bleed HTML5 iframe document so Android WebView always sends a valid
-   * HTTPS Referer header (fixes YouTube Error 153) and prevents redirecting to m.youtube.com.
+   * HTTPS Referer header (fixes YouTube Error 153), blocks external redirects, and uses
+   * YouTube's IFrame API to detect when the viewer drifts into a recommended video or
+   * reaches the end-screen so Back/Return restores the exact original video cleanly.
    */
   fun buildEmbedHtml(origin: String = "https://com.aistudio.yuktube.mknvtr"): String {
     val safeVideoId = videoId?.replace(Regex("[^A-Za-z0-9_-]"), "").orEmpty()
     val safeListId = listId?.replace(Regex("[^A-Za-z0-9_-]"), "").orEmpty()
+    val isPlaylistMode = type == YouTubeContentType.PLAYLIST && safeListId.isNotEmpty()
     val src = when {
-      type == YouTubeContentType.PLAYLIST && safeListId.isNotEmpty() ->
-        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+      isPlaylistMode ->
+        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&iv_load_policy=3&modestbranding=1&playsinline=1&autoplay=1&fs=0&enablejsapi=1&origin=$origin"
       safeVideoId.isNotEmpty() && safeListId.isNotEmpty() ->
-        "https://www.youtube.com/embed/$safeVideoId?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+        "https://www.youtube.com/embed/$safeVideoId?list=$safeListId&rel=0&iv_load_policy=3&modestbranding=1&playsinline=1&autoplay=1&fs=0&enablejsapi=1&origin=$origin"
       safeVideoId.isNotEmpty() ->
-        "https://www.youtube.com/embed/$safeVideoId?rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+        "https://www.youtube.com/embed/$safeVideoId?rel=0&iv_load_policy=3&modestbranding=1&playsinline=1&autoplay=1&fs=0&enablejsapi=1&origin=$origin"
       else ->
-        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&modestbranding=1&playsinline=1&autoplay=1&fs=1&origin=$origin"
+        "https://www.youtube.com/embed/videoseries?list=$safeListId&rel=0&iv_load_policy=3&modestbranding=1&playsinline=1&autoplay=1&fs=0&enablejsapi=1&origin=$origin"
     }
     return """
       <!DOCTYPE html>
@@ -82,12 +85,97 @@ data class ParsedYouTubeLink(
       </head>
       <body>
         <iframe
+          id="ytplayer"
           src="$src"
           title="YukTube Player"
           referrerpolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowfullscreen>
         </iframe>
+        <script>
+          var ORIGINAL_ID = "$safeVideoId";
+          var IS_PLAYLIST = ${if (isPlaylistMode) "true" else "false"};
+          var ytPlayer = null;
+          var lastReportedDrift = false;
+
+          function notifyDrift(currentId) {
+            if (!ORIGINAL_ID || IS_PLAYLIST || !currentId) return;
+            var drifted = currentId !== ORIGINAL_ID;
+            if (drifted !== lastReportedDrift) {
+              lastReportedDrift = drifted;
+              if (window.YukTubeBridge && window.YukTubeBridge.onDriftChanged) {
+                window.YukTubeBridge.onDriftChanged(drifted);
+              }
+            }
+          }
+
+          function notifyEnded(ended) {
+            if (window.YukTubeBridge && window.YukTubeBridge.onVideoEnded) {
+              window.YukTubeBridge.onVideoEnded(ended);
+            }
+          }
+
+          function checkCurrentVideo() {
+            try {
+              if (ytPlayer && typeof ytPlayer.getVideoData === 'function') {
+                var data = ytPlayer.getVideoData();
+                if (data && data.video_id) {
+                  notifyDrift(data.video_id);
+                }
+              }
+            } catch (e) {}
+          }
+
+          window.yukReturnToOriginal = function() {
+            try {
+              if (ytPlayer && ORIGINAL_ID && typeof ytPlayer.loadVideoById === 'function') {
+                ytPlayer.loadVideoById(ORIGINAL_ID);
+                lastReportedDrift = false;
+                if (window.YukTubeBridge && window.YukTubeBridge.onDriftChanged) {
+                  window.YukTubeBridge.onDriftChanged(false);
+                }
+                notifyEnded(false);
+                return true;
+              }
+            } catch (e) {}
+            return false;
+          };
+
+          window.yukReplay = function() {
+            try {
+              if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+                ytPlayer.seekTo(0, true);
+                ytPlayer.playVideo();
+                notifyEnded(false);
+                return true;
+              }
+            } catch (e) {}
+            return false;
+          };
+
+          function onYouTubeIframeAPIReady() {
+            try {
+              ytPlayer = new YT.Player('ytplayer', {
+                events: {
+                  onStateChange: function(event) {
+                    if (event.data === 0) {
+                      if (!IS_PLAYLIST) notifyEnded(true);
+                    } else if (event.data === 1 || event.data === 3) {
+                      notifyEnded(false);
+                      checkCurrentVideo();
+                    }
+                  }
+                }
+              });
+              setInterval(checkCurrentVideo, 1000);
+            } catch (e) {}
+          }
+
+          var tag = document.createElement('script');
+          tag.src = "https://www.youtube.com/iframe_api";
+          var firstScriptTag = document.getElementsByTagName('script')[0];
+          firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        </script>
       </body>
       </html>
     """.trimIndent()

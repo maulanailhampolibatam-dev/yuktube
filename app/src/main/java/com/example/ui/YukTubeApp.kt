@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +42,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.VideoItemDisplay
 import com.example.ui.components.PinVerifyDialog
+import com.example.ui.components.SpotlightBoundsRegistry
+import com.example.ui.components.SpotlightTourOverlay
+import com.example.ui.components.TourStep
+import com.example.ui.components.tourTarget
 import com.example.ui.modals.AddLinkModal
 import com.example.ui.modals.PlayerModal
 import com.example.ui.screens.AppSelectorScreen
@@ -48,7 +53,6 @@ import com.example.ui.screens.ChannelsScreen
 import com.example.ui.screens.HiddenVaultScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LauncherHomeScreen
-import com.example.ui.screens.OnboardingGuideScreen
 import com.example.ui.screens.PinSetupScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.YukTubeTheme
@@ -65,6 +69,10 @@ fun YukTubeApp(
     var showAddModal by remember { mutableStateOf(false) }
     var addModalInitialUrl by remember { mutableStateOf("") }
     var activePlayerVideoId by remember { mutableStateOf<Long?>(null) }
+
+    val tourRegistry = remember { SpotlightBoundsRegistry() }
+    val tourSteps = TourStep.entries
+    var tourStepIndex by remember { mutableIntStateOf(0) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -122,27 +130,44 @@ fun YukTubeApp(
         return
     }
 
-    // Show interactive one-time installation tutorial guide (or replay from Settings)
-    if (!isHomeLauncher &&
+    // Determine if the live spotlight product tour should float above the real UI
+    val showSpotlightTour = !isHomeLauncher &&
         state.vaultOverlay == VaultOverlay.None &&
+        !showAddModal &&
+        activePlayerDisplay == null &&
+        !state.pinDialog.visible &&
         ((state.settingsLoaded && !state.guideCompleted) || state.showGuideReplay)
-    ) {
-        YukTubeTheme(darkVaultMode = false) {
-            OnboardingGuideScreen(
-                hasPin = state.hasPin,
-                isDefaultLauncher = state.isDefaultLauncher,
-                onSetupPinNow = { viewModel.openPinSetup(isChangingPin = state.hasPin) },
-                onOpenHomeDefaultNow = viewModel::openDefaultLauncherSettings,
-                onFinish = { openAddVideo ->
-                    viewModel.completeInitialGuide()
-                    if (openAddVideo) {
-                        addModalInitialUrl = ""
-                        showAddModal = true
-                    }
-                },
-            )
+
+    val activeTourStep = tourSteps[tourStepIndex.coerceIn(0, tourSteps.lastIndex)]
+
+    LaunchedEffect(state.showGuideReplay, state.settingsLoaded, state.guideCompleted) {
+        if ((state.settingsLoaded && !state.guideCompleted) || state.showGuideReplay) {
+            tourStepIndex = 0
+            currentTab = tourSteps.first().requiredTab
         }
-        return
+    }
+
+    LaunchedEffect(showSpotlightTour, activeTourStep) {
+        if (showSpotlightTour && currentTab != activeTourStep.requiredTab) {
+            currentTab = activeTourStep.requiredTab
+        }
+    }
+
+    fun finishTour(returnHome: Boolean = true) {
+        viewModel.completeInitialGuide()
+        if (returnHome) {
+            currentTab = AppTab.HOME
+        }
+    }
+
+    fun advanceTourStep() {
+        if (tourStepIndex < tourSteps.lastIndex) {
+            val nextIdx = tourStepIndex + 1
+            tourStepIndex = nextIdx
+            currentTab = tourSteps[nextIdx].requiredTab
+        } else {
+            finishTour(returnHome = true)
+        }
     }
 
     YukTubeTheme(darkVaultMode = false) {
@@ -166,7 +191,9 @@ fun YukTubeApp(
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                                     text = { Text(stringResource(R.string.action_paste_link)) },
-                                    modifier = Modifier.testTag("fab_add_link"),
+                                    modifier = Modifier
+                                        .tourTarget(tourRegistry, TourStep.ADD_LINK_FAB)
+                                        .testTag("fab_add_link"),
                                 )
                             }
                         },
@@ -182,12 +209,25 @@ fun YukTubeApp(
                                         AppTab.CHANNELS -> if (selected) Icons.Rounded.Subscriptions else Icons.Outlined.Subscriptions
                                         AppTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
                                     }
+                                    val tourStepForTab = when (tab) {
+                                        AppTab.CHANNELS -> TourStep.TAB_CHANNELS
+                                        AppTab.SETTINGS -> TourStep.TAB_SETTINGS
+                                        AppTab.HOME -> null
+                                    }
                                     NavigationBarItem(
                                         selected = selected,
                                         onClick = { currentTab = tab },
                                         icon = { Icon(icon, contentDescription = tab.label) },
                                         label = { Text(tab.label, maxLines = 1) },
-                                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                                        modifier = Modifier
+                                            .then(
+                                                if (tourStepForTab != null) {
+                                                    Modifier.tourTarget(tourRegistry, tourStepForTab)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .testTag("nav_${tab.name.lowercase()}"),
                                     )
                                 }
                             }
@@ -216,6 +256,7 @@ fun YukTubeApp(
                                         showAddModal = true
                                     },
                                     onOpenVault = viewModel::requestOpenVault,
+                                    tourRegistry = tourRegistry,
                                 )
                                 AppTab.CHANNELS -> ChannelsScreen(
                                     state = state,
@@ -245,6 +286,7 @@ fun YukTubeApp(
                                     onClearAllData = viewModel::clearAllData,
                                     onExportJson = viewModel::exportJson,
                                     onImportJson = viewModel::importJson,
+                                    tourRegistry = tourRegistry,
                                 )
                             }
                         }
@@ -335,6 +377,20 @@ fun YukTubeApp(
                 onDigit = viewModel::onVerifyPinDigit,
                 onBackspace = viewModel::onVerifyPinBackspace,
                 onDismiss = viewModel::dismissPinDialog,
+            )
+
+            SpotlightTourOverlay(
+                visible = showSpotlightTour,
+                activeStep = activeTourStep,
+                registry = tourRegistry,
+                onSpotlightTap = { step ->
+                    when (step) {
+                        TourStep.SETTINGS_VAULT_CARD -> finishTour(returnHome = false)
+                        else -> advanceTourStep()
+                    }
+                },
+                onNext = { advanceTourStep() },
+                onSkip = { finishTour(returnHome = false) },
             )
         }
     }

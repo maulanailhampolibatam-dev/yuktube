@@ -52,8 +52,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.VideoItemDisplay
 import com.example.ui.YukTubeUiState
+import com.example.ui.components.SpotlightBoundsRegistry
+import com.example.ui.components.TourStep
 import com.example.ui.components.VideoCard
 import com.example.ui.components.YukTubeWordmark
+import com.example.ui.components.tourTarget
 import com.example.ui.theme.YukDoneGreen
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -69,6 +72,7 @@ fun HomeScreen(
     onToggleWatched: (VideoItemDisplay) -> Unit,
     onOpenAddLink: () -> Unit,
     onOpenVault: () -> Unit,
+    tourRegistry: SpotlightBoundsRegistry? = null,
     modifier: Modifier = Modifier,
 ) {
     val selectedChannelName = state.channels
@@ -94,6 +98,7 @@ fun HomeScreen(
                         onDoubleClick = onOpenVault,
                     )
                     .padding(vertical = 4.dp)
+                    .tourTarget(tourRegistry, TourStep.HOME_HEADER_VAULT)
                     .testTag("home_header_double_tap"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -187,6 +192,7 @@ fun HomeScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tourTarget(tourRegistry, TourStep.SEARCH_BAR)
                     .testTag("home_search_input"),
             )
         }

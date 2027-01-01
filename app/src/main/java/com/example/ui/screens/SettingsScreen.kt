@@ -60,7 +60,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.YukTubeUiState
+import com.example.ui.components.SpotlightBoundsRegistry
+import com.example.ui.components.TourStep
 import com.example.ui.components.YukTubeBrandMark
+import com.example.ui.components.tourTarget
 import com.example.ui.theme.YukDoneGreen
 import kotlinx.coroutines.launch
 
@@ -79,6 +82,7 @@ fun SettingsScreen(
     onClearAllData: () -> Unit,
     onExportJson: suspend () -> String,
     onImportJson: (String, Boolean, (Boolean, String) -> Unit) -> Unit,
+    tourRegistry: SpotlightBoundsRegistry? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -148,7 +152,9 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tourTarget(tourRegistry, TourStep.SETTINGS_VAULT_CARD),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -321,7 +327,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Lihat Panduan Awal",
+                            text = "Ulangi Tur Interaktif",
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
