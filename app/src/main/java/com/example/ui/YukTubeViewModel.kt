@@ -83,6 +83,7 @@ data class YukTubeUiState(
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherBannerDismissed: Boolean = false,
     val showDoubleTapHint: Boolean = false,
+    val homePressCounter: Int = 0,
     val pinDialog: PinDialogState = PinDialogState(),
 )
 
@@ -98,6 +99,7 @@ private data class VaultLocalState(
     val isAppsLoading: Boolean = false,
     val isDefaultLauncher: Boolean = false,
     val showGuideReplay: Boolean = false,
+    val homePressCounter: Int = 0,
     val pinDialog: PinDialogState = PinDialogState(),
 )
 
@@ -224,6 +226,7 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
             installedApps = local.installedApps,
             isAppsLoading = local.isAppsLoading,
             isDefaultLauncher = local.isDefaultLauncher,
+            homePressCounter = local.homePressCounter,
             pinDialog = local.pinDialog,
         )
     }.stateIn(
@@ -484,13 +487,25 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshAppsAndLauncherRole() {
         viewModelScope.launch {
+            val cached = appRepo.getCachedApps()
             vaultLocal.update {
                 it.copy(
-                    isAppsLoading = true,
+                    installedApps = if (it.installedApps.isEmpty() && cached.isNotEmpty()) cached else it.installedApps,
+                    isAppsLoading = cached.isEmpty() && it.installedApps.isEmpty(),
                     isDefaultLauncher = appRepo.isDefaultLauncher(),
                 )
             }
-            val apps = appRepo.loadInstalledApps()
+            val apps = appRepo.loadInstalledApps(
+                forceRefresh = false,
+                onPartialList = { partial ->
+                    vaultLocal.update {
+                        it.copy(
+                            installedApps = partial,
+                            isAppsLoading = false,
+                        )
+                    }
+                },
+            )
             vaultLocal.update {
                 it.copy(
                     installedApps = apps,
@@ -681,6 +696,7 @@ class YukTubeViewModel(application: Application) : AndroidViewModel(application)
     fun onHomePressed() {
         dismissPinDialog()
         closeVaultOverlay()
+        vaultLocal.update { it.copy(homePressCounter = it.homePressCounter + 1) }
     }
 
     fun launchApp(packageName: String) {

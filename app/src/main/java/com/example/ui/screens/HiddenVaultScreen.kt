@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -187,9 +188,9 @@ fun HiddenVaultScreen(
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                             modifier = Modifier.size(56.dp),
                                         ) {
-                                            if (app.icon != null) {
-                                                AsyncImage(
-                                                    model = app.icon,
+                                            if (app.iconBitmap != null) {
+                                                Image(
+                                                    bitmap = app.iconBitmap,
                                                     contentDescription = app.label,
                                                     modifier = Modifier
                                                         .fillMaxSize()

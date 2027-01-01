@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -75,6 +78,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
+import androidx.core.view.WindowCompat
 import com.example.data.EssentialShortcut
 import com.example.data.InstalledApp
 import com.example.ui.theme.PlusJakartaSansFontFamily
@@ -117,13 +121,48 @@ fun LauncherHomeScreen(
     onDoubleTapVault: () -> Unit,
     onOpenDefaultLauncherSettings: () -> Unit,
     onDismissBanner: () -> Unit,
+    isAppsLoading: Boolean = false,
+    homePressCounter: Int = 0,
     onExitPreview: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var drawerOpen by remember { mutableStateOf(false) }
     var drawerSearch by remember { mutableStateOf("") }
     var selectedMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
+
+    val homePages = remember(visibleApps) {
+        val pages = visibleApps.chunked(8)
+        if (pages.isEmpty()) listOf(emptyList()) else pages
+    }
+    val pagerState = rememberPagerState(pageCount = { homePages.size.coerceAtMost(6) })
+
+    // Close App Drawer / menus and return to Home page 0 whenever Android Home (circle) button is pressed
+    LaunchedEffect(homePressCounter) {
+        if (homePressCounter > 0) {
+            selectedMenuApp = null
+            drawerSearch = ""
+            drawerOpen = false
+            if (pagerState.currentPage != 0) {
+                pagerState.animateScrollToPage(0)
+            }
+        }
+    }
+
+    // Switch status/navigation bar icons to dark when the light App Drawer is open so clock & battery stay readable
+    DisposableEffect(drawerOpen, view) {
+        val window = (view.context as? android.app.Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars ?: false
+        val prevLightNav = controller?.isAppearanceLightNavigationBars ?: false
+        controller?.isAppearanceLightStatusBars = drawerOpen
+        controller?.isAppearanceLightNavigationBars = drawerOpen
+        onDispose {
+            controller?.isAppearanceLightStatusBars = prevLightStatus
+            controller?.isAppearanceLightNavigationBars = prevLightNav
+        }
+    }
 
     BackHandler(enabled = drawerOpen || isPreviewMode) {
         if (drawerOpen) {
@@ -147,12 +186,6 @@ fun LauncherHomeScreen(
     val dateText = remember(currentTime) {
         SimpleDateFormat("EEEE, d MMM", Locale.forLanguageTag("id-ID")).format(Date(currentTime))
     }
-
-    val homePages = remember(visibleApps) {
-        val pages = visibleApps.chunked(8)
-        if (pages.isEmpty()) listOf(emptyList()) else pages
-    }
-    val pagerState = rememberPagerState(pageCount = { homePages.size.coerceAtMost(6) })
 
     val filteredDrawerApps = remember(visibleApps, drawerSearch) {
         val q = drawerSearch.trim().lowercase()
@@ -508,26 +541,26 @@ fun LauncherHomeScreen(
             }
         }
 
-        // LIGHT FROSTED APP DRAWER matching screenshot 1
+        // LIGHT SOLID APP DRAWER (zero overdraw ghosting, crisp dark status bar icons, ultra-smooth scrolling)
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = slideInVertically { it / 2 } + fadeIn(),
-            exit = slideOutVertically { it / 2 } + fadeOut(),
+            enter = slideInVertically { it / 3 } + fadeIn(),
+            exit = slideOutVertically { it / 3 } + fadeOut(),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFFF3F4F6).copy(alpha = 0.96f))
+                    .background(Color(0xFFF6F7F9))
                     .safeDrawingPadding(),
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // Clean white rounded search bar matching screenshot 1
+                    // Clean white rounded search bar
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = Color.White,
-                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -585,21 +618,43 @@ fun LauncherHomeScreen(
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "Aplikasi tidak ditemukan",
-                                color = Color(0xFF6B7280),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            if (isAppsLoading) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = YukCrimson,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(32.dp),
+                                    )
+                                    Text(
+                                        text = "Memuat aplikasi…",
+                                        color = Color(0xFF6B7280),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Aplikasi tidak ditemukan",
+                                    color = Color(0xFF6B7280),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            items(filteredDrawerApps, key = { it.packageName }) { app ->
+                            items(
+                                items = filteredDrawerApps,
+                                key = { it.packageName },
+                                contentType = { "app_tile" },
+                            ) { app ->
                                 LauncherAppTile(
                                     app = app,
                                     labelColor = Color(0xFF374151),
@@ -646,9 +701,9 @@ fun LauncherHomeScreen(
                                 color = Color(0xFFF3F4F6),
                                 modifier = Modifier.size(44.dp),
                             ) {
-                                if (app.icon != null) {
-                                    AsyncImage(
-                                        model = app.icon,
+                                if (app.iconBitmap != null) {
+                                    Image(
+                                        bitmap = app.iconBitmap,
                                         contentDescription = app.label,
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -756,14 +811,13 @@ private fun LauncherAppTile(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .shadow(elevation = 1.dp, shape = RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.White),
             contentAlignment = Alignment.Center,
         ) {
-            if (app.icon != null) {
-                AsyncImage(
-                    model = app.icon,
+            if (app.iconBitmap != null) {
+                Image(
+                    bitmap = app.iconBitmap,
                     contentDescription = app.label,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -772,7 +826,7 @@ private fun LauncherAppTile(
                 Icon(
                     imageVector = Icons.Rounded.Apps,
                     contentDescription = null,
-                    tint = Color(0xFF6B7280),
+                    tint = Color(0xFF9CA3AF),
                     modifier = Modifier.size(28.dp),
                 )
             }

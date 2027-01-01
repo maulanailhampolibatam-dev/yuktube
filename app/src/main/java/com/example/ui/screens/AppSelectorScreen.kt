@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -198,9 +199,9 @@ fun AppSelectorScreen(
                                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                                 modifier = Modifier.size(44.dp),
                                             ) {
-                                                if (app.icon != null) {
-                                                    AsyncImage(
-                                                        model = app.icon,
+                                                if (app.iconBitmap != null) {
+                                                    Image(
+                                                        bitmap = app.iconBitmap,
                                                         contentDescription = app.label,
                                                         modifier = Modifier
                                                             .fillMaxSize()

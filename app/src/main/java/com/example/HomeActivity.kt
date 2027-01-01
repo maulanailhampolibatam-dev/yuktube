@@ -32,9 +32,7 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            viewModel.onHomePressed()
-        }
+        viewModel.onHomePressed()
     }
 
     override fun onResume() {
